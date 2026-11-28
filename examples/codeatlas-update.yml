@@ -1,0 +1,19 @@
+# Copy into .github/workflows/codeatlas-update.yml IN THE MONITORED REPOSITORY.
+name: Update my CodeAtlas index
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request index update
+        env:
+          APP_URL: ${{ secrets.CODEATLAS_URL }}
+          UPDATE_SECRET: ${{ secrets.CODEATLAS_UPDATE_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 120 \
+            -X POST -H "Authorization: Bearer $UPDATE_SECRET" \
+            "$APP_URL/api/update"
