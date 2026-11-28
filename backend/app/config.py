@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-001"
     embedding_dimension: int = 768
+    public_access: bool = False
     app_password: str = ""
     session_secret: str = ""
     production: bool = False

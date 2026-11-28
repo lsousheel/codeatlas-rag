@@ -63,7 +63,7 @@ class BodyLimit:
 
 def create_app(cfg=None, provider=None):
     cfg = cfg or Settings()
-    if cfg.production and (len(cfg.app_password) < 12 or len(cfg.session_secret) < 32):
+    if cfg.production and not cfg.public_access and (len(cfg.app_password) < 12 or len(cfg.session_secret) < 32):
         raise RuntimeError("Production requires APP_PASSWORD (12+ characters) and SESSION_SECRET (32+ characters).")
     store = IndexStore(cfg, provider or Gemini(cfg))
     signer = URLSafeTimedSerializer(cfg.session_secret or secrets.token_hex(32), salt="codeatlas-session")
@@ -80,7 +80,7 @@ def create_app(cfg=None, provider=None):
                            allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "X-CodeAtlas"])
 
     def logged_in(request):
-        if not cfg.app_password and not cfg.production:
+        if cfg.public_access or (not cfg.app_password and not cfg.production):
             return True
         try:
             return signer.loads(request.cookies.get("session", ""), max_age=cfg.session_hours*3600) == "owner"
@@ -126,7 +126,7 @@ def create_app(cfg=None, provider=None):
 
     @app.get("/api/session")
     def session(request: Request):
-        return {"authenticated": logged_in(request), "password_required": bool(cfg.app_password)}
+        return {"authenticated": logged_in(request), "password_required": bool(cfg.app_password) and not cfg.public_access}
 
     @app.post("/api/login")
     def login(body: LoginRequest, response: Response):

@@ -53,3 +53,14 @@ def test_login_throttle(cfg, provider):
         for _ in range(10):
             assert client.post("/api/login", headers=HEADERS, json={"password": "wrong"}).status_code == 401
         assert client.post("/api/login", headers=HEADERS, json={"password": "wrong"}).status_code == 429
+
+
+def test_public_access_keeps_csrf_and_update_protection(cfg, provider):
+    cfg.production = True
+    cfg.public_access = True
+    cfg.public_origin = "https://example.com"
+    with TestClient(create_app(cfg, provider)) as client:
+        assert client.get("/api/session").json() == {"authenticated": True, "password_required": False}
+        assert client.get("/api/status").status_code == 200
+        assert client.post("/api/chat", json={"question": "hello"}).status_code == 403
+        assert client.post("/api/update").status_code == 401

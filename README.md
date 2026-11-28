@@ -144,3 +144,7 @@ See `VALIDATION.md` for checks performed during implementation. Deployment still
 ## Limitations and next improvements
 
 No private OAuth, persistent hosted storage, streaming answers, complete static call graph, trained reranker, or multi-user accounts. Renames with edits appear as added/deleted files; exact-content renames are identified. Syntax colors in the source panel are line-oriented (multiline strings can have imperfect colors). Citation validation establishes provenance, not whether every generated claim correctly interprets its source. No current algorithm guarantees prompt-injection immunity. Potential improvements are language-specific import resolution, richer retrieval evaluation, browser automation tests for populated chats, and deployment memory profiling before raising limits.
+
+## Public deployment
+
+The current Render Blueprint sets `PUBLIC_ACCESS=true`, disabling the password gate. Visitors share the active repository, chat history, index controls, and Gemini quota. API keys remain server-side; request limits, CSRF checks, and the update-trigger secret remain enforced. Set `PUBLIC_ACCESS=false` with a strong APP_PASSWORD and SESSION_SECRET to restore private access.
