@@ -70,7 +70,10 @@ def create_app(cfg=None, provider=None):
     app = FastAPI(title="CodeAtlas", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     failures = []
-    origins = {cfg.public_origin.rstrip("/")}
+    origin = os.environ.get("RENDER_EXTERNAL_URL", "") if cfg.public_origin == "auto" else cfg.public_origin
+    if cfg.production and not origin.startswith("https://"):
+        raise RuntimeError("Production requires an HTTPS PUBLIC_ORIGIN or auto with RENDER_EXTERNAL_URL.")
+    origins = {origin.rstrip("/")}
     if not cfg.production:
         origins.update(o.strip().rstrip("/") for o in cfg.dev_origins.split(",") if o.strip())
         app.add_middleware(CORSMiddleware, allow_origins=list(origins), allow_credentials=True,
