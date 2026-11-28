@@ -66,7 +66,7 @@ class IndexStore:
                 raise ValueError("Invalid index pointer")
             directory = self.root / name
             meta = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
-            if meta["compatibility"] != self.cfg.compatibility():
+            if meta["compatibility"] != self.cfg.compatibility(meta.get("gemini_embeddings", False)):
                 self.notice = "Index configuration changed. Reimport to rebuild compatible embeddings."
                 return
             # Only application-created local indexes; no upload endpoint or pickle.
@@ -89,8 +89,8 @@ class IndexStore:
             return {"repository": self.active[0] if self.active else None,
                     "job": dict(self.job), "notice": self.notice}
 
-    def vectors(self, chunks):
-        signature = json.dumps(self.cfg.compatibility(), sort_keys=True)
+    def vectors(self, chunks, gemini=False):
+        signature = json.dumps(self.cfg.compatibility(gemini), sort_keys=True)
         keys = [digest(signature + c.content_hash) for c in chunks]
         vectors = {}
         with self.db() as db:
@@ -103,7 +103,7 @@ class IndexStore:
             text_by_key = dict(zip(keys, [c.text for c in chunks]))
             for offset in range(0, len(missing), self.cfg.embedding_batch):
                 batch = missing[offset:offset + self.cfg.embedding_batch]
-                values = LocalVectors(self.cfg.embedding_dimension).documents([text_by_key[k] for k in batch])
+                values = (self.provider if gemini else LocalVectors(self.cfg.embedding_dimension)).documents([text_by_key[k] for k in batch])
                 array = np.asarray(values, dtype="float32")
                 if array.shape != (len(batch), self.cfg.embedding_dimension) or not np.isfinite(array).all():
                     raise ValueError("Embedding dimensions/values do not match index configuration.")
@@ -113,18 +113,19 @@ class IndexStore:
                 db.commit()
                 self.progress("embedding", embedded=min(offset + len(batch), len(missing)), to_embed=len(missing), cached=len(keys)-len(missing))
                 if offset + len(batch) < len(missing):
-                    pass  # Local vectors require no API throttling.
+                    if gemini:
+                        time.sleep(self.cfg.embedding_pause)
             # Bound cache growth across imports; retain current keys plus recent spare capacity.
             db.execute("DELETE FROM embeddings WHERE rowid NOT IN (SELECT rowid FROM embeddings ORDER BY rowid DESC LIMIT ?)", (self.cfg.max_chunks * 3,))
         return np.asarray([vectors[k] for k in keys], dtype="float32")
 
-    def build(self, repo, branch):
+    def build(self, repo, branch, gemini=False):
         directory = None
         try:
             self.progress("resolving", repo=repo, error=None, included=0, skipped=0)
             sha, ref, files, commits, skipped = fetch_repository(repo, branch, self.cfg, self.progress)
             old = self.active[0] if self.active and self.active[0]["repo"] == repo else None
-            if old and old["revision"] == sha:
+            if old and old["revision"] == sha and old.get("gemini_embeddings", False) == gemini:
                 self.progress("complete", message="Already up to date.")
                 return
             self.progress("parsing")
@@ -142,7 +143,7 @@ class IndexStore:
             if not chunks:
                 raise ValueError("No supported text files or commits found.")
             self.progress("embedding", chunks=len(chunks), included=included, skipped=skipped)
-            vectors = self.vectors(chunks)
+            vectors = self.vectors(chunks, gemini)
             faiss.normalize_L2(vectors)
             index = faiss.IndexFlatIP(self.cfg.embedding_dimension)
             index.add(vectors)
@@ -150,7 +151,7 @@ class IndexStore:
             meta = {"repo": repo, "branch": ref, "revision": sha, "files": included, "skipped": skipped,
                     "chunk_count": len(chunks), "indexed_at": datetime.now(timezone.utc).isoformat(),
                     "file_hashes": hashes, "changes": changes(old["file_hashes"] if old else {}, hashes),
-                    "compatibility": self.cfg.compatibility()}
+                    "compatibility": self.cfg.compatibility(gemini), "gemini_embeddings": gemini}
             self.progress("saving")
             directory = self.root / ("index-" + uuid.uuid4().hex)
             directory.mkdir()
@@ -171,13 +172,13 @@ class IndexStore:
         finally:
             self.job_lock.release()
 
-    def start(self, repo, branch):
+    def start(self, repo, branch, gemini=False):
         if not self.job_lock.acquire(blocking=False):
             raise ValueError("An indexing job is already running.")
         with self.lock:
             self.job = {"stage": "queued", "repo": repo, "included": 0, "skipped": 0, "embedded": 0, "cached": 0, "to_embed": 0}
         self.progress("queued")
-        threading.Thread(target=self.build, args=(repo, branch), daemon=True).start()
+        threading.Thread(target=self.build, args=(repo, branch, gemini), daemon=True).start()
 
     def clear(self):
         if not self.job_lock.acquire(blocking=False):

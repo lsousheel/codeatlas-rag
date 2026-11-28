@@ -266,3 +266,19 @@ def test_gemini_opt_in_and_quota_fallback(cfg, provider, monkeypatch):
     monkeypatch.setattr(provider, "model", lambda: (_ for _ in ()).throw(ProviderError("Gemini quota exhausted", 429)))
     result = answer_question(store, "authenticate", {}, True)
     assert result["mode"] == "local" and result["citations"] and "quota" in result["answer"]
+
+
+def test_embedding_mode_switch_same_revision(cfg, provider, monkeypatch):
+    fake_fetch(monkeypatch, {"auth.py": "def authenticate():\n    return True\n"})
+    store = IndexStore(cfg, provider)
+    build(store)
+    assert provider.calls == 0
+    store.job_lock.acquire()
+    store.build("a/b", "main", True)
+    assert store.job["stage"] == "complete"
+    assert provider.calls > 0
+    assert store.active[0]["gemini_embeddings"] is True
+    assert IndexStore(cfg, provider).active[0]["gemini_embeddings"] is True
+    store.job_lock.acquire()
+    store.build("a/b", "main", False)
+    assert store.active[0]["gemini_embeddings"] is False

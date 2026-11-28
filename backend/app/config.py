@@ -30,7 +30,11 @@ class Settings(BaseSettings):
     max_output_tokens: int = 1800
     session_hours: int = 12
 
-    def compatibility(self):
+    def compatibility(self, gemini=False):
+        if gemini:
+            return {"model": self.embedding_model, "dimension": self.embedding_dimension,
+                    "document_task": "RETRIEVAL_DOCUMENT", "query_task": "RETRIEVAL_QUERY",
+                    "chunking": "tree-lines-v1", "chunk_chars": self.chunk_chars}
         return {"model": "local-hash-v1", "dimension": self.embedding_dimension,
                 "document_task": "local-text", "query_task": "local-text",
                 "chunking": "tree-lines-v1", "chunk_chars": self.chunk_chars}

@@ -23,18 +23,18 @@ def retrieve(active, query, filters, provider, budget):
     eligible = {i for i, c in enumerate(chunks) if matches(c, filters, meta["repo"])}
     if not eligible:
         return []
-    vector = np.asarray([LocalVectors(index.d).query(query)], dtype="float32")
+    vector = np.asarray([(provider if meta.get("gemini_embeddings", False) else LocalVectors(index.d)).query(query)], dtype="float32")
     if vector.shape[1] != index.d or not np.isfinite(vector).all():
         raise ValueError("Query embedding incompatible. Reindex with matching settings.")
     faiss.normalize_L2(vector)
     similarities, ids = index.search(vector, len(chunks))
-    vector_rank = [int(i) for i, similarity in zip(ids[0], similarities[0]) if int(i) in eligible and similarity > 0 and set(tokens(chunks[int(i)].text + " " + chunks[int(i)].path)) & set(tokens(query))][:24]
+    vector_rank = [int(i) for i, similarity in zip(ids[0], similarities[0]) if int(i) in eligible and similarity > 0 and (meta.get("gemini_embeddings", False) or set(tokens(chunks[int(i)].text + " " + chunks[int(i)].path)) & set(tokens(query)))][:24]
     ordered = sorted(eligible)
     corpus = [tokens(chunks[i].path + " " + chunks[i].symbol + " " + chunks[i].text) or ["_"] for i in ordered]
     keyword_scores = BM25Plus(corpus, delta=0).get_scores(tokens(query))
     keyword_rank = [ordered[j] for j in np.argsort(-keyword_scores) if keyword_scores[j] > 0][:24]
     scores, reasons = defaultdict(float), defaultdict(list)
-    for label, ranking in (("local text similarity", vector_rank), ("keyword", keyword_rank)):
+    for label, ranking in (("semantic similarity" if meta.get("gemini_embeddings", False) else "local text similarity", vector_rank), ("keyword", keyword_rank)):
         for rank, i in enumerate(ranking):
             scores[i] += 1 / (60 + rank + 1)
             reasons[i].append(label)

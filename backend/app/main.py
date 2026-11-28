@@ -17,6 +17,7 @@ from .generation import answer_question
 
 
 class ImportRequest(BaseModel):
+    gemini_embeddings: bool = False
     url: str = Field(max_length=300)
     branch: str = Field(default="", max_length=200)
 
@@ -33,7 +34,7 @@ class Filters(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    use_gemini: bool = False
+    use_gemini: bool = True
     question: str = Field(min_length=1, max_length=2000)
     filters: Filters = Field(default_factory=Filters)
 
@@ -157,7 +158,7 @@ def create_app(cfg=None, provider=None):
 
     @app.post("/api/import", status_code=202)
     def start(body: ImportRequest):
-        store.start(repository_id(body.url), body.branch)
+        store.start(repository_id(body.url), body.branch, body.gemini_embeddings)
         return {"accepted": True}
 
     @app.post("/api/reindex", status_code=202)
@@ -167,7 +168,7 @@ def create_app(cfg=None, provider=None):
             if not store.active:
                 raise HTTPException(409, "No active repository. Import one first.")
             repo, branch = store.active[0]["repo"], store.active[0]["branch"]
-        store.start(repo, branch)
+        store.start(repo, branch, store.active[0].get("gemini_embeddings", False))
         return {"accepted": True}
 
     @app.delete("/api/index")

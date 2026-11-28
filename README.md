@@ -1,6 +1,6 @@
-# Current operation: local by default
+# Current mode selection
 
-Imports and retrieval now use local hashed bag-of-words vectors, FAISS, and BM25. These vectors are text features, not neural semantic embeddings. No Gemini credentials or quota are needed to import or search. The **Use Gemini** checkbox defaults off on every page load. With it off, results are explicitly labeled local evidence, with exact snippets and citations. With it on, only answer generation calls Gemini. Quota/credential failures return local evidence instead. Existing Gemini indexes must be reimported once because their vectors are incompatible; rebuilding locally does not consume API quota. Historical architecture details below describe the original Gemini-embedding version where applicable.
+The import form offers **Gemini embeddings**, default OFF. Off uses local hashed text vectors + BM25 without embedding API calls. On uses Gemini document/query embeddings and its quota. Chat always requests a Gemini answer from retrieved context by default, regardless of embedding mode. If generation fails, clearly labeled local evidence is returned. To change embedding mode for an existing repository, select the mode and import it again; reindex preserves its existing mode. Local and Gemini caches/indexes are kept compatible separately.
 
 # CodeAtlas — Chat with your codebase
 
