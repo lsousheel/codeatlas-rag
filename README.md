@@ -1,24 +1,124 @@
-# Current mode selection
+<p align="center"><img src="frontend/public/favicon.svg" width="80" alt="CodeChat logo" /></p>
 
-The import form offers **Gemini embeddings**, default OFF. Off uses local hashed text vectors + BM25 without embedding API calls. On uses Gemini document/query embeddings and its quota. Chat always requests a Gemini answer from retrieved context by default, regardless of embedding mode. If generation fails, clearly labeled local evidence is returned. To change embedding mode for an existing repository, select the mode and import it again; reindex preserves its existing mode. Local and Gemini caches/indexes are kept compatible separately.
+<h1 align="center">CodeChat</h1>
+<p align="center"><strong>Chat with your codebase. Follow every answer back to its source.</strong></p>
+<p align="center"><a href="https://codeatlas-sitn.onrender.com">Open the live demo</a> · <a href="#quick-start">Run locally</a> · <a href="#how-it-works">Architecture</a></p>
 
-# CodeAtlas — Chat with your codebase
+<p align="center">Developed by <strong>Sousheel Reddy Lachagari</strong> · MS CS · Rutgers</p>
 
-A personal RAG application: import a **public GitHub repository**, ask questions, and inspect exact source excerpts with revision-pinned citations. React + TypeScript + Vite, FastAPI, LangChain/Gemini, Tree-sitter, FAISS, BM25, and SQLite. One native Render Free web service serves both frontend and API. No Docker, local LLM, paid database, worker, or queue.
+## What is CodeChat?
 
-## Run locally
+CodeChat is a full-stack retrieval-augmented generation (RAG) application for exploring public GitHub repositories. Import a repository, ask a natural-language question, and inspect the code, documentation, or commit messages supporting the answer.
 
-Requirements: Python 3.12, Node 22.19+ (or a compatible supported Node release), npm. `uv` is recommended for the locked Python environment. Git is only needed to manage this project; ingestion does not run Git or any repository scripts.
+**Live website: https://codeatlas-sitn.onrender.com**
+
+The interface is called CodeChat; the original `codeatlas-rag` repository name and Render hostname are retained so existing links keep working.
+
+## Preview
+
+![Verified chat answer with a revision-pinned README citation and source explorer](docs/images/evidence-preview.jpg)
+
+*An actual earlier end-to-end test, captured before the CodeChat rename. The current website uses the new logo, developer footer, and optional Gemini-embedding control. This screenshot shows a real generated answer and its original source, not placeholder AI output.*
+
+## Features
+
+- **Public GitHub imports:** repository URL and optional branch, stage-based progress, file/chunk counts, and indexed commit SHA.
+- **Code-aware chunks:** Tree-sitter for Python, JavaScript, TypeScript/TSX, and Java; documentation and line-based fallbacks for other text.
+- **Embedding choice:** local text vectors by default, with an opt-in Gemini embedding switch during import.
+- **Hybrid retrieval:** FAISS similarity search, BM25 keyword search, metadata filters, neighboring context, and heuristic reranking.
+- **Grounded chat:** Gemini answers from retrieved repository context, with bounded conversation history.
+- **Inspectable citations:** validated source IDs, exact source excerpts, line numbers, and GitHub links pinned to the indexed revision.
+- **Source explorer:** syntax highlighting, file references, and expandable retrieval details.
+- **Manual updates:** reindex, reuse compatible cached vectors, remove deleted chunks, and retain the previous index until replacement succeeds.
+- **Graceful API failures:** if answer generation hits a quota or credential error, show clearly labeled local evidence instead.
+- **One-service deployment:** React and FastAPI share one Render origin, with SQLite and local index storage.
+
+## Embeddings versus answers
+
+The checkbox controls **embedding**, not whether chat uses an LLM.
+
+| Operation | Gemini embeddings OFF (default) | Gemini embeddings ON |
+|---|---|---|
+| Import and parse repository | Local | Local |
+| Create search vectors | Local hashed bag-of-words features | Gemini embedding API |
+| Embed search question | Local | Gemini embedding API |
+| Search and rerank evidence | Local FAISS + BM25 | Local FAISS + BM25 |
+| Generate a chat answer | Gemini using retrieved context | Gemini using retrieved context |
+
+Local vectors are lightweight text features, **not neural semantic embeddings**. Exact identifiers, file paths, and error messages are useful search terms. With Gemini embeddings off, repository indexing consumes no Gemini quota. Answer generation still requires a key and available quota.
+
+To switch embedding modes, select the desired option and import the repository again. The reindex action preserves the current mode. Incompatible index settings trigger a reimport request.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Public GitHub URL] --> B[Resolve exact commit and download bounded archive]
+    B --> C[Filter files and parse with Tree-sitter]
+    C --> D[Exact source chunks and metadata]
+    D --> E{Embedding mode}
+    E -->|Default| F[Local hashed text vectors]
+    E -->|Optional| G[Gemini embeddings]
+    F --> H[FAISS index and SQLite cache]
+    G --> H
+    Q[Question and recent conversation] --> I[Hybrid vector and BM25 retrieval]
+    H --> I
+    I --> J[Filter, expand, deduplicate and rerank]
+    J --> K[Bounded evidence context]
+    K --> L[Gemini answer generation via LangChain]
+    L --> M[Validate citation IDs]
+    M --> N[Answer, exact snippets and revision-pinned links]
+    L -->|Quota or credential error| O[Clearly labeled local evidence]
+```
+
+Repository content is treated as untrusted data. Imported code is never executed, dependencies are never installed, and archives are read without extracting symlinks or running checkout hooks. Exclusion rules are best effort, not guaranteed secret detection.
+
+## Technology
+
+| Layer | Tools |
+|---|---|
+| Interface | React, TypeScript, Vite, Lucide, Markdown and syntax highlighting |
+| API | Python 3.12, FastAPI, Uvicorn |
+| RAG workflow | LangChain prompts, runnable composition, structured answers |
+| Parsing | Tree-sitter language grammars |
+| Retrieval | FAISS, BM25, local hashing or optional Gemini embeddings |
+| Models | Configurable Gemini generation and embedding model IDs |
+| Storage | SQLite cache/history, JSON metadata, local FAISS files |
+| Hosting | One Render native Python web service |
+
+## Project structure
+
+```text
+frontend/                 React interface and assets
+backend/app/
+  ingestion.py            Safe bounded GitHub archive ingestion
+  parsing.py              Tree-sitter and exact line-based chunking
+  models.py               Source chunk metadata
+  providers.py            Gemini integrations and local vectors
+  indexing.py             Cache, index generations, jobs and updates
+  retrieval.py            Hybrid search, expansion and reranking
+  generation.py           Evidence prompts, Gemini answers and citations
+  main.py                 API, access controls and frontend serving
+  config.py               Environment settings
+backend/tests/            Offline tests with fake providers
+examples/tiny-repo/        Synthetic source repository
+examples/codeatlas-update.yml  Optional monitored-repository update workflow
+scripts/live_check.py     Explicit opt-in integration check
+render.yaml               Single-service deployment configuration
+```
+
+## Quick start
+
+Install **Python 3.12**, **Node.js 22.19+**, and [uv](https://docs.astral.sh/uv/). Run from the repository root.
 
 ### Windows PowerShell
 
 ```powershell
-# Install uv once if needed (official installer):
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-# Open a new terminal if uv was just installed.
+git clone https://github.com/lsousheel/codeatlas-rag.git
+Set-Location codeatlas-rag
 uv python install 3.12
 uv sync --frozen
-Copy-Item .env.example .env   # only if .env does not already exist
+Copy-Item .env.example .env
 notepad .env
 npm ci --prefix frontend
 npm run build --prefix frontend
@@ -28,127 +128,76 @@ uv run uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ### macOS / Linux
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone https://github.com/lsousheel/codeatlas-rag.git
+cd codeatlas-rag
 uv python install 3.12
 uv sync --frozen
-cp -n .env.example .env
-# Edit .env using your preferred editor.
+cp .env.example .env
+# Edit .env and add your server-side Gemini API key.
 npm ci --prefix frontend
 npm run build --prefix frontend
 uv run uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Open **http://localhost:8000** (use this hostname to match `PUBLIC_ORIGIN`). Add your key as `GEMINI_API_KEY` in `.env`. It is server-side and Git-ignored. Restart the backend after configuration changes. No secrets belong in `VITE_*` variables.
+Open **http://localhost:8000**. Do not overwrite an existing `.env` when upgrading. Restart the backend after environment changes. For frontend development, run `npm run dev --prefix frontend` separately and open http://localhost:5173.
 
-For UI development, run `npm run dev --prefix frontend` in another terminal and use http://localhost:5173. Vite proxies `/api` to the backend. `DEV_ORIGINS` controls allowed local origins. Production stays same-origin. Without an app password, local mode is intentionally open; bind only to loopback. Configure a password before exposing it elsewhere.
+### Environment settings
 
-Without uv: create a Python 3.12 venv, install `requirements.txt` with pip, and run `python -m uvicorn ...`. `uv.lock` locks all Python dependencies including test tools; `requirements.txt` is a hashed production export; `frontend/package-lock.json` locks the UI dependencies.
+See [.env.example](.env.example) for all size and resource limits.
 
-## Gemini and the free API tier
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Server-side API key for answers and optional embeddings |
+| `GEMINI_MODEL` | Answer model; default `gemini-3.5-flash-lite` |
+| `EMBEDDING_MODEL` | Optional embedding model; default `gemini-embedding-001` |
+| `PUBLIC_ACCESS` | `true` disables the password gate; the current Blueprint enables it |
+| `APP_PASSWORD` | Private-mode password, at least 12 characters in production |
+| `SESSION_SECRET` | Private-mode signing secret, at least 32 characters |
+| `PUBLIC_ORIGIN` | Local URL, production HTTPS URL, or `auto` on Render |
+| `UPDATE_SECRET` | Optional bearer secret for automated repository refresh |
 
-The defaults are `GEMINI_MODEL=gemini-3.5-flash-lite` and `EMBEDDING_MODEL=gemini-embedding-001`, with 768-dimensional normalized vectors. Official documentation was checked on **2026-11-24**. A live check rejected the older 2.5 Flash-Lite model for new users, so the default was updated rather than retaining a retired model. Avoid moving `*-latest` aliases when reproducible behavior matters.
+Never put keys in `VITE_*` variables or commit `.env`. A free-tier-eligible model does not force free billing on a paid project. Check your project's tier and quotas in [Google AI Studio](https://aistudio.google.com/) and review [current pricing](https://ai.google.dev/gemini-api/docs/pricing). No automatic model or paid-service fallback is implemented.
 
-Create a key in [Google AI Studio](https://aistudio.google.com/api-keys) for a project whose tier is **Free**. Do not enable paid billing/upgrade that project. Free-tier-eligible model IDs do **not** force free billing on a paid project. Verify the project's tier in AI Studio; the application cannot determine or change your billing status. It never chooses another model automatically and does not enable search grounding or paid tools. If a model becomes unavailable, update its environment variable only after checking current pricing/availability.
+## Deploy to Render
 
-Sources: [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [project-specific rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [LangChain Gemini chat](https://docs.langchain.com/oss/python/integrations/chat/google_generative_ai), [LangChain Gemini embeddings](https://docs.langchain.com/oss/python/integrations/text_embedding/google_generative_ai). Free-tier inputs may be used to improve Google's products; import only public code you are comfortable sending to the API.
+1. Fork this repository or use your own copy.
+2. Create a Render Blueprint connected to it; select `render.yaml`.
+3. Enter your `GEMINI_API_KEY`, an `APP_PASSWORD` if requested by the Blueprint, and `PUBLIC_ORIGIN=auto`.
+4. Render installs Python dependencies, builds React, and starts FastAPI. `SESSION_SECRET` is generated by the Blueprint.
+5. Open the assigned `.onrender.com` URL and import a repository.
 
-Embedding batches default to eight chunks with a two-second pause. Tune `EMBEDDING_PAUSE` to your active RPM/TPM limits. A 429 stops work with an understandable message and preserves successfully cached vectors. Other transient API failures get at most three application attempts with bounded backoff. Missing credentials and unavailable models do not trigger fallback services.
+The current Blueprint uses **one Free service** and `PUBLIC_ACCESS=true`. To make your deployment private, change that value to `false` and configure the password/session secret. No Docker, paid database, Redis, or background-worker service is required. Keep Uvicorn at **one worker** because active-index and job locks are in process.
 
-## Deploy one Render Free service
+## Public demo and free-tier limits
 
-1. Push this workspace to your own GitHub repository, keeping `.env`, `data`, `.venv`, and `node_modules` untracked.
-2. In Render, create a **Blueprint** from the repository. `render.yaml` provisions exactly one native Python web service on `plan: free`.
-3. Set `GEMINI_API_KEY`, a strong `APP_PASSWORD` of at least 12 characters, and `PUBLIC_ORIGIN` to the exact HTTPS service URL, e.g. `https://codeatlas-xxxx.onrender.com`. The Blueprint generates `SESSION_SECRET`. If configuring manually, use a random secret of at least 32 characters. Production refuses to start without these protections.
-4. Deploy, check `/healthz`, sign in, and import a small repository. No disk/database/worker is required.
+- This is a **shared portfolio demo**, not a multi-user isolated workspace. Visitors share the active index, chat history, and quota; another visitor can replace or clear the index.
+- Render Free uses temporary storage. Restarts, redeploys, and spin-downs can erase indexes, caches, and history. Reimport when prompted.
+- The default limits target small repositories: 400 files, 150 KB per file, 2 MB total text, and 900 chunks. Limits are configurable but raising them increases memory usage.
+- Gemini answer generation and optional embedding calls have quotas. Local embedding avoids indexing API quota, but does not remove generation limits.
+- The current public demo has a separate [health-check workflow](https://github.com/lsousheel/codeatlas-health-check) scheduled every ten minutes. It calls only `/healthz`, uses no Gemini quota, and is not an uptime or persistence guarantee. GitHub schedules can be delayed.
+- The heuristic reranker and approximate symbol expansion are not a trained cross-encoder or complete call graph. Citation validation establishes source provenance, not correctness of every interpretation.
 
-Build:
-
-```bash
-pip install -r requirements.txt && npm ci --prefix frontend && npm run build --prefix frontend
-```
-
-Start:
-
-```bash
-uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 16 --timeout-keep-alive 5
-```
-
-Keep **one process/worker**: job locks and active-index ownership are in process. FastAPI synchronous routes and the indexing thread keep blocking work outside the asynchronous event loop. Node/npm are available in Render's native runtimes. See [Render FastAPI](https://render.com/docs/deploy-fastapi), [native runtimes](https://render.com/docs/native-runtimes), [Blueprint configuration](https://render.com/docs/blueprint-spec), and [free-service limitations](https://render.com/docs/free).
-
-Render Free services sleep after inactivity and can take time to wake. Local storage is ephemeral: repositories, vectors, cache, and chat history may vanish on restart/redeploy. The app detects unavailable indexes and asks for reimport. Interrupted persisted jobs become `interrupted`; if all storage is gone, the app starts empty. No artificial keep-alive traffic is included. Browser job polling happens only while the app is open.
-
-## Architecture: nine stages
-
-| Stage | Implementation | Behavior |
-|---|---|---|
-| 1. Ingestion | `backend/app/ingestion.py` | Strict GitHub URLs, SHA resolution, bounded streamed tar download, source/docs and recent commit messages |
-| 2. Parsing/chunking | `backend/app/parsing.py`, `models.py` | Python, JS, TS/TSX, Java grammars; non-overlapping exact full-line slices; symbol names and neighbors; Markdown headings and fallback lines |
-| 3. Embeddings/indexing | `backend/app/providers.py`, `indexing.py` | LangChain Gemini document/query integrations, compatibility-keyed SQLite cache, normalized FAISS inner product, atomic index generations |
-| 4. Retrieval | `backend/app/retrieval.py` | Vector and BM25 candidates, reciprocal rank fusion, repository/filter-preserving neighbor and symbol expansion |
-| 5. Reranking | `rerank()` in `retrieval.py` | Separate transparent relevance heuristic, exact symbol/path bonuses, duplicate removal, per-file and context limits |
-| 6. Prompt/workflow | `backend/app/generation.py` | LangChain Runnable sequence and ChatPromptTemplate, bounded history, untrusted evidence, insufficiency instructions |
-| 7. Answer/citations | `generation.py` | Structured source IDs validated against evidence; links and exact snippets built in code, pinned to indexed SHA |
-| 8. Interface/API | `frontend/src`, `backend/app/main.py` | Responsive chat/source panels, progress, history, filters, update/clear, signed expiring HttpOnly session and CSRF protection |
-| 9. Updates | `indexing.py`, `ingestion.changes()` | Revision comparison, file hashes/diffs, exact-content rename detection, cached-vector reuse, complete replacement removing stale chunks |
-
-The code uses flat, focused modules rather than deep packages to remain approachable. `examples/tiny-repo` is a synthetic source repository you can publish for UI testing. No imported code is executed. A GitHub archive is used instead of a Git checkout: no subprocesses, hooks, dependency installation, submodule traversal, or LFS materialization. Symlinks and hardlinks are skipped, and files are read directly from the tar stream without extraction.
-
-Chunk metadata includes repository, revision, path, language/type, enclosing symbol, exact start/end lines, content hash, adjacent IDs and parser mode. Commit records have their own commit ID and **null** source lines. Oversized definitions are split into non-overlapping full-line chunks. Files containing a single line over the chunk budget are skipped (often minified code); parser errors/unsupported languages use line chunks. Class bodies and methods are partitioned rather than duplicated.
-
-The embedding cache key includes model, dimension, document/query task types, chunking version/size and content hash. A changed configuration invalidates the active index. A new revision reuses unchanged embeddings but rebuilds the small FAISS index and metadata from current files. Queries hold an immutable snapshot; the active pointer changes only after both new files exist. Old snapshots remain usable for an in-flight request. No pickle deserialization or index upload exists. The index directory is trusted application state, not an import interface.
-
-Hybrid retrieval takes up to 24 vector and 24 keyword candidates, adds `1/(60+rank)` per ranking, then expands at most six seeds to adjacent chunks and a bounded set of unique identifier matches. Reranking adds 0.04 for an exact symbol and 0.04 for an exact path. Expansion contributes 0.006 for adjacency and 0.008 for an approximate unique symbol reference. Final context is deduplicated by content hash, limited to three chunks per path, ten records, and `CONTEXT_CHARS` source characters. Metadata/prompt overhead is additional and bounded by record counts. This is a heuristic, **not** a trained semantic cross-encoder or a complete call graph.
-
-History is bounded to four recent turns in the prompt (6,000 characters), and the previous two questions assist follow-up retrieval. All supporting evidence is retrieved again. Chat history is scoped to repository and revision, with 12 recent turns displayed and 24 retained globally. Generated code fences are removed; the syntax-highlighted source explorer renders exact retrieved text with line numbers. Markdown HTML, remote images and generated hyperlinks are disabled. Verified citation buttons open the source panel, which links to GitHub.
-
-## Limits and security
-
-| Setting | Default |
-|---|---:|
-| Compressed archive / expanded content | 20 MB / 60 MB |
-| Archive entries | 10,000 |
-| Included files / per-file bytes | 400 / 150 KB |
-| Total accepted UTF-8 text | 2 MB |
-| Chunks / chunk characters | 900 / 2,400 |
-| Recent commit messages | 20 (at most 100 per request) |
-| Download wall time / network timeout | 90s / 30s |
-| Source context / output token cap | 16,000 chars / 1,800 tokens |
-| Active indexing jobs / simultaneous chat requests | 1 / 1 |
-| Request body / question length | 16 KB / 2,000 chars |
-
-Most limits are environment variables listed in `.env.example`. Defaults target small learning repositories and roughly 512 MB hosting, not monorepos. A 900×768 float32 index itself is about 2.8 MB; Python packages, source text, tokenization, API clients, and a replacement generation add overhead. Hosted peak memory still needs measurement on your deployment. Large repositories fail clearly instead of silently pretending to index everything.
-
-Exclusions omit binaries, dependency/build directories, `.env*`, common secret/key names and private-key headers. This is **best effort, not guaranteed secret detection**. Avoid public repositories that contain leaked secrets. GitHub's unauthenticated API rate limit applies, and renamed/moved repository redirects are not followed; use the canonical URL.
-
-Sessions are signed, expiring, HttpOnly, SameSite Strict, and Secure in production. Login attempts are globally bounded (10 failures per five minutes); restart resets that in-memory throttle. Mutations require the configured Origin and a custom header; production has no CORS exceptions. Index/chat/history/status endpoints require authentication. `/healthz` stays public and reveals no data. Local data is not encrypted. There is no multi-user account isolation; the app is for one owner.
-
-## Optional automatic update trigger
-
-Manual updates need no CI. To opt in, configure a random `UPDATE_SECRET` on Render, then copy `examples/codeatlas-update.yml` into `.github/workflows/codeatlas-update.yml` **in the repository being monitored**. Set its GitHub Actions secrets `CODEATLAS_URL` (app origin) and `CODEATLAS_UPDATE_SECRET` (same bearer secret). Import that repository manually first. The workflow calls authenticated `POST /api/update`; it only refreshes the currently active repo/branch and returns 202, not completion. Poll the app to see the result. An absent secret disables this endpoint. No arbitrary third-party repository sends push events to this app automatically.
-
-## Verification
+## Tests
 
 ```bash
 uv run pytest -q
 npm run build --prefix frontend
 ```
 
-The default tests use fake embeddings and a fake structured model and consume no quota. They cover URL/path safety, symlinks, exclusions and size limits, Tree-sitter languages, exact lines/fallbacks, filter/result mapping, hybrid reranking, citation validation, revision links, update/deletion/cache behavior, failure preservation, missing credentials/quota, authentication/CSRF/body limits, and restart recovery.
+**53 offline tests passed** during the latest behavior update, and the production frontend build passed. Tests cover URL/path handling, exclusions and symlinks, source boundaries, retrieval/filter mapping, cache compatibility, index replacement, citations, access controls, local-only operation, optional Gemini generation, quota fallback, and switching embedding modes at the same revision.
 
-For an opt-in live end-to-end test (uses your configured Gemini quota):
+The offline suite uses fake providers and consumes no API quota. `scripts/live_check.py` is an explicit integration script that downloads a tiny public repository; review its current settings before use. Earlier real Gemini and browser checks are recorded in [VALIDATION.md](VALIDATION.md).
 
-```bash
-uv run python scripts/live_check.py
-```
+## Example questions
 
-It uses the tiny public `octocat/Hello-World` repo, a temporary index directory, real embeddings, structured generation, and citation checks; it does not overwrite the application's active index. No fake-provider switch exists in the production UI/API.
+- Where is authentication handled?
+- How does caching work?
+- Where is rate limiting implemented?
+- What happens when this API endpoint receives a request?
+- What does `handle_request` do, and which functions does it call?
 
-See `VALIDATION.md` for checks performed during implementation. Deployment still requires your Render/GitHub account and production environment settings.
+For a safe sample, publish [examples/tiny-repo](examples/tiny-repo) to a small public GitHub repository and import its URL.
 
-## Limitations and next improvements
+---
 
-No private OAuth, persistent hosted storage, streaming answers, complete static call graph, trained reranker, or multi-user accounts. Renames with edits appear as added/deleted files; exact-content renames are identified. Syntax colors in the source panel are line-oriented (multiline strings can have imperfect colors). Citation validation establishes provenance, not whether every generated claim correctly interprets its source. No current algorithm guarantees prompt-injection immunity. Potential improvements are language-specific import resolution, richer retrieval evaluation, browser automation tests for populated chats, and deployment memory profiling before raising limits.
-
-## Public deployment
-
-The current Render Blueprint sets `PUBLIC_ACCESS=true`, disabling the password gate. Visitors share the active repository, chat history, index controls, and Gemini quota. API keys remain server-side; request limits, CSRF checks, and the update-trigger secret remain enforced. Set `PUBLIC_ACCESS=false` with a strong APP_PASSWORD and SESSION_SECRET to restore private access.
+**Developed by Sousheel Reddy Lachagari · MS CS · Rutgers**
