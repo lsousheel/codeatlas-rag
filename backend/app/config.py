@@ -31,6 +31,6 @@ class Settings(BaseSettings):
     session_hours: int = 12
 
     def compatibility(self):
-        return {"model": self.embedding_model, "dimension": self.embedding_dimension,
-                "document_task": "RETRIEVAL_DOCUMENT", "query_task": "RETRIEVAL_QUERY",
+        return {"model": "local-hash-v1", "dimension": self.embedding_dimension,
+                "document_task": "local-text", "query_task": "local-text",
                 "chunking": "tree-lines-v1", "chunk_chars": self.chunk_chars}

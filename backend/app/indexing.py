@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import faiss
 import numpy as np
 from .models import Chunk, digest
+from .providers import LocalVectors
 from .ingestion import fetch_repository, changes
 from .parsing import chunk_file
 
@@ -102,7 +103,7 @@ class IndexStore:
             text_by_key = dict(zip(keys, [c.text for c in chunks]))
             for offset in range(0, len(missing), self.cfg.embedding_batch):
                 batch = missing[offset:offset + self.cfg.embedding_batch]
-                values = self.provider.documents([text_by_key[k] for k in batch])
+                values = LocalVectors(self.cfg.embedding_dimension).documents([text_by_key[k] for k in batch])
                 array = np.asarray(values, dtype="float32")
                 if array.shape != (len(batch), self.cfg.embedding_dimension) or not np.isfinite(array).all():
                     raise ValueError("Embedding dimensions/values do not match index configuration.")
@@ -112,7 +113,7 @@ class IndexStore:
                 db.commit()
                 self.progress("embedding", embedded=min(offset + len(batch), len(missing)), to_embed=len(missing), cached=len(keys)-len(missing))
                 if offset + len(batch) < len(missing):
-                    time.sleep(self.cfg.embedding_pause)
+                    pass  # Local vectors require no API throttling.
             # Bound cache growth across imports; retain current keys plus recent spare capacity.
             db.execute("DELETE FROM embeddings WHERE rowid NOT IN (SELECT rowid FROM embeddings ORDER BY rowid DESC LIMIT ?)", (self.cfg.max_chunks * 3,))
         return np.asarray([vectors[k] for k in keys], dtype="float32")
@@ -120,7 +121,6 @@ class IndexStore:
     def build(self, repo, branch):
         directory = None
         try:
-            self.provider.require_key()
             self.progress("resolving", repo=repo, error=None, included=0, skipped=0)
             sha, ref, files, commits, skipped = fetch_repository(repo, branch, self.cfg, self.progress)
             old = self.active[0] if self.active and self.active[0]["repo"] == repo else None

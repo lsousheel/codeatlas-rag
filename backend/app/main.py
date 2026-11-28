@@ -33,6 +33,7 @@ class Filters(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    use_gemini: bool = False
     question: str = Field(min_length=1, max_length=2000)
     filters: Filters = Field(default_factory=Filters)
 
@@ -156,7 +157,6 @@ def create_app(cfg=None, provider=None):
 
     @app.post("/api/import", status_code=202)
     def start(body: ImportRequest):
-        store.provider.require_key()
         store.start(repository_id(body.url), body.branch)
         return {"accepted": True}
 
@@ -167,7 +167,6 @@ def create_app(cfg=None, provider=None):
             if not store.active:
                 raise HTTPException(409, "No active repository. Import one first.")
             repo, branch = store.active[0]["repo"], store.active[0]["branch"]
-        store.provider.require_key()
         store.start(repo, branch)
         return {"accepted": True}
 
@@ -186,7 +185,7 @@ def create_app(cfg=None, provider=None):
         if not store.chat_lock.acquire(blocking=False):
             raise HTTPException(409, "Another answer is being generated. Please wait.")
         try:
-            return answer_question(store, body.question, body.filters.model_dump())
+            return answer_question(store, body.question, body.filters.model_dump(), body.use_gemini)
         finally:
             store.chat_lock.release()
 

@@ -27,10 +27,11 @@ def test_auth_csrf_and_limits(cfg, provider):
         assert client.get("/api/status").status_code == 401
 
 
-def test_missing_key_endpoint(cfg):
+def test_missing_key_endpoint(cfg, monkeypatch):
+    monkeypatch.setattr("app.indexing.IndexStore.start", lambda *args: None)
     with TestClient(create_app(cfg, Gemini(cfg))) as client:
         response = client.post("/api/import", headers=HEADERS, json={"url": "https://github.com/a/b"})
-        assert response.status_code == 503 and "GEMINI_API_KEY" in response.json()["detail"]
+        assert response.status_code == 202
 
 
 def test_production_fails_closed(cfg, provider):

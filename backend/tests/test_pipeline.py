@@ -60,7 +60,7 @@ def test_archive_limits(cfg):
 
 
 @pytest.mark.parametrize("path,text", [
-    ("a.py", "# café\r\nclass Store:\r\n    def get(self):\r\n        return 1\r\n"),
+    ("a.py", "# cafÃ©\r\nclass Store:\r\n    def get(self):\r\n        return 1\r\n"),
     ("a.ts", "export class Store {\n  get(): number {\n    return 1;\n  }\n}\n"),
     ("a.tsx", "export function View() {\n  return <div>Hello</div>;\n}\n"),
     ("a.js", "function get() {\n  return 1;\n}\n"),
@@ -104,19 +104,19 @@ def test_updates_cache_persistence_and_deleted_files(cfg, provider, monkeypatch)
     old_active = store.active
     fake_fetch(monkeypatch, {"auth.py": "def authenticate():\n    return True\n", "new.py": "new = 1\n"}, "b"*40)
     build(store)
-    assert provider.calls == original_calls + 1
+    assert provider.calls == 0
     assert store.active[0]["changes"]["deleted"] == ["old.py"]
     assert all(c.path != "old.py" and c.revision == "b"*40 for c in store.active[1])
     loaded = IndexStore(cfg, provider)
     assert loaded.active[2].ntotal == len(loaded.active[1])
     assert len(list(cfg.data_dir.glob("index-*"))) == 1
     assert old_active[2].ntotal > 0  # snapshots held by in-flight queries remain valid
-    cfg.embedding_model = "changed-model"
+    cfg.embedding_dimension = 32
     assert IndexStore(cfg, provider).active is None
     assert "configuration" in IndexStore(cfg, provider).notice
     fresh = IndexStore(cfg, provider)
     build(fresh)
-    assert provider.calls > original_calls + 1
+    assert provider.calls == 0
 
 
 def test_failure_keeps_previous(cfg, provider, monkeypatch):
@@ -125,7 +125,7 @@ def test_failure_keeps_previous(cfg, provider, monkeypatch):
     build(store)
     previous = store.active
     fake_fetch(monkeypatch, {"b.py": "y = 2\n"}, "b"*40)
-    monkeypatch.setattr(provider, "documents", lambda texts: (_ for _ in ()).throw(ProviderError("quota", 429)))
+    monkeypatch.setattr("app.indexing.LocalVectors.documents", lambda self, texts: (_ for _ in ()).throw(ProviderError("quota", 429)))
     store.job_lock.acquire()
     store.build("a/b", "main")
     assert store.job["stage"] == "failed"
@@ -243,3 +243,26 @@ def test_full_synthetic_repository(cfg, provider, monkeypatch):
     build(store)
     hits = retrieve(store.active, "rate_limit", {"symbol": "rate_limit"}, provider, cfg.context_chars)
     assert hits and "len(recent_requests) < 10" in "".join(h["chunk"].text for h in hits)
+
+
+def test_local_default_never_calls_gemini(cfg, provider, monkeypatch):
+    def forbidden(*args):
+        raise AssertionError("Gemini called in local mode")
+    for method in ("documents", "query", "model", "require_key"):
+        monkeypatch.setattr(provider, method, forbidden)
+    fake_fetch(monkeypatch, {"auth.py": "def authenticate():\n    return True\n"})
+    store = IndexStore(cfg, provider)
+    build(store)
+    result = answer_question(store, "authenticate", {})
+    assert result["mode"] == "local" and result["citations"]
+
+
+def test_gemini_opt_in_and_quota_fallback(cfg, provider, monkeypatch):
+    fake_fetch(monkeypatch, {"auth.py": "def authenticate():\n    return True\n"})
+    store = IndexStore(cfg, provider)
+    build(store)
+    result = answer_question(store, "authenticate", {}, True)
+    assert result["mode"] == "gemini" and result["citations"]
+    monkeypatch.setattr(provider, "model", lambda: (_ for _ in ()).throw(ProviderError("Gemini quota exhausted", 429)))
+    result = answer_question(store, "authenticate", {}, True)
+    assert result["mode"] == "local" and result["citations"] and "quota" in result["answer"]

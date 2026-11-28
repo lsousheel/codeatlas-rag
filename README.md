@@ -1,3 +1,7 @@
+# Current operation: local by default
+
+Imports and retrieval now use local hashed bag-of-words vectors, FAISS, and BM25. These vectors are text features, not neural semantic embeddings. No Gemini credentials or quota are needed to import or search. The **Use Gemini** checkbox defaults off on every page load. With it off, results are explicitly labeled local evidence, with exact snippets and citations. With it on, only answer generation calls Gemini. Quota/credential failures return local evidence instead. Existing Gemini indexes must be reimported once because their vectors are incompatible; rebuilding locally does not consume API quota. Historical architecture details below describe the original Gemini-embedding version where applicable.
+
 # CodeAtlas — Chat with your codebase
 
 A personal RAG application: import a **public GitHub repository**, ask questions, and inspect exact source excerpts with revision-pinned citations. React + TypeScript + Vite, FastAPI, LangChain/Gemini, Tree-sitter, FAISS, BM25, and SQLite. One native Render Free web service serves both frontend and API. No Docker, local LLM, paid database, worker, or queue.

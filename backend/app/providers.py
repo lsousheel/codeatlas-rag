@@ -63,3 +63,24 @@ class Gemini:
         self.require_key()
         return ChatGoogleGenerativeAI(model=self.cfg.gemini_model, api_key=self.cfg.gemini_api_key,
             vertexai=False, max_tokens=self.cfg.max_output_tokens, timeout=40, max_retries=0)
+
+
+class LocalVectors:
+    """Deterministic bag-of-words hash vectors; not neural semantic embeddings."""
+    def __init__(self, dimension):
+        self.dimension = dimension
+
+    def query(self, text):
+        import hashlib
+        import math
+        from collections import Counter
+        from .retrieval import tokens
+        vector = [0.0] * self.dimension
+        for term, count in Counter(tokens(text)).items():
+            raw = hashlib.sha256(term.encode()).digest()
+            index = int.from_bytes(raw[:4], "little") % self.dimension
+            vector[index] += (1 if raw[4] & 1 else -1) * (1 + math.log(count))
+        return vector
+
+    def documents(self, texts):
+        return [self.query(text) for text in texts]
