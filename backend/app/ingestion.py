@@ -20,6 +20,31 @@ EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".md", ".mdx", ".rst
               ".yaml", ".yml", ".toml", ".json", ".css", ".html", ".sql"}
 
 
+def import_error(exc):
+    """Actionable diagnostics without exposing response bodies or credentials."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        response = exc.response
+        status = response.status_code
+        if status == 429 or (status == 403 and response.headers.get("x-ratelimit-remaining") == "0"):
+            return "GitHub's request rate limit was reached. Wait for the limit to reset, then retry the import."
+        if status == 404:
+            if "/commits/" in exc.request.url.path:
+                return "GitHub could not find that branch or revision. Check the branch, or leave it blank to use the default."
+            return "GitHub could not find this public repository. Check the full repository URL and make sure it is public."
+        if status in {401, 403}:
+            return "GitHub denied access to this repository. Make sure it is public, then retry later."
+        if status >= 500:
+            return "GitHub is temporarily unavailable. Retry the import shortly."
+        return f"GitHub returned HTTP {status} during import. Check the repository and branch, then retry."
+    if isinstance(exc, httpx.TimeoutException):
+        return "The GitHub download timed out. Retry the import or choose a smaller repository."
+    if isinstance(exc, httpx.RequestError):
+        return "Could not connect to GitHub. Check the server's network connection and retry the import."
+    if isinstance(exc, tarfile.TarError):
+        return "GitHub returned an unreadable repository archive. Retry the import."
+    return None
+
+
 def repository_id(url):
     p = urlsplit(url.strip())
     if p.scheme != "https" or p.netloc.lower() != "github.com" or p.query or p.fragment:

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -11,7 +12,7 @@ import faiss
 import numpy as np
 from .models import Chunk, digest
 from .providers import LocalVectors
-from .ingestion import fetch_repository, changes
+from .ingestion import fetch_repository, changes, import_error
 from .parsing import chunk_file
 
 faiss.omp_set_num_threads(1)
@@ -60,6 +61,8 @@ class IndexStore:
             connection.close()
 
     def load(self):
+        if not (self.root / "active.json").exists():
+            return
         try:
             name = json.loads((self.root / "active.json").read_text())["name"]
             if not isinstance(name, str) or not name.startswith("index-") or "/" in name or "\\" in name:
@@ -167,7 +170,8 @@ class IndexStore:
             self.progress("complete", message="Repository ready.")
         except Exception as exc:
             from .providers import ProviderError
-            error = str(exc) if isinstance(exc, (ValueError, ProviderError)) else "Import failed. Check the public repository/branch, GitHub rate limits, and network; then retry."
+            logging.getLogger(__name__).exception("Repository import failed for %s", repo)
+            error = import_error(exc) or (str(exc) if isinstance(exc, (ValueError, ProviderError)) else "Import failed unexpectedly. Check the server logs for details, then retry.")
             self.progress("failed", error=error, message=None)
         finally:
             self.job_lock.release()

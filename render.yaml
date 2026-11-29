@@ -29,5 +29,7 @@ services:
         value: gemini-embedding-001
       - key: OMP_NUM_THREADS
         value: "1"
+      - key: MAX_CHUNKS
+        value: "10000"
       - key: OPENBLAS_NUM_THREADS
         value: "1"

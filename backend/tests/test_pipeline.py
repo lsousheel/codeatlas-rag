@@ -1,6 +1,7 @@
 import io
 import json
 import tarfile
+import httpx
 import pytest
 from app.ingestion import repository_id, allowed_path, read_archive, changes
 from app.parsing import chunk_file
@@ -205,6 +206,48 @@ def test_missing_index_files(cfg, provider, monkeypatch):
     next(cfg.data_dir.glob("index-*/vectors.faiss")).unlink()
     restarted = IndexStore(cfg, provider)
     assert restarted.active is None and "Import again" in restarted.notice
+
+
+def test_fresh_install_notice(cfg, provider):
+    store = IndexStore(cfg, provider)
+    assert store.notice == "No index yet. Import a repository to begin."
+
+
+@pytest.mark.parametrize("status,path,headers,message", [
+    (404, "/repos/a/b", {}, "public repository"),
+    (404, "/repos/a/b/commits/missing", {}, "branch or revision"),
+    (403, "/repos/a/b", {"x-ratelimit-remaining": "0"}, "rate limit"),
+    (429, "/repos/a/b", {}, "rate limit"),
+    (403, "/repos/a/b", {}, "denied access"),
+    (503, "/repos/a/b", {}, "temporarily unavailable"),
+])
+def test_import_http_failure_diagnostics(cfg, provider, monkeypatch, status, path, headers, message):
+    fake_fetch(monkeypatch, {"a.py": "x = 1\n"})
+    store = IndexStore(cfg, provider)
+    build(store)
+    previous = store.active
+    def fail(*args):
+        response = httpx.Response(status, headers=headers, text="sensitive response", request=httpx.Request("GET", "https://api.github.com" + path))
+        response.raise_for_status()
+    monkeypatch.setattr("app.indexing.fetch_repository", fail)
+    store.job_lock.acquire()
+    store.build("a/b", "missing")
+    assert store.job["stage"] == "failed"
+    assert message in store.job["error"]
+    assert "sensitive" not in store.job["error"]
+    assert store.active is previous
+    assert not store.job_lock.locked()
+
+
+@pytest.mark.parametrize("exc,message", [
+    (httpx.ReadTimeout("sensitive details"), "timed out"),
+    (httpx.ConnectError("sensitive details"), "network connection"),
+    (tarfile.ReadError("sensitive details"), "unreadable"),
+])
+def test_import_transport_diagnostics(exc, message):
+    from app.ingestion import import_error
+    assert message in import_error(exc)
+    assert "sensitive" not in import_error(exc)
 
 
 def test_update_is_atomic_on_disk_failure(cfg, provider, monkeypatch):

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     max_files: int = 400
     max_file_bytes: int = 150_000
     max_text_bytes: int = 2_000_000
-    max_chunks: int = 900
+    max_chunks: int = 10000
     chunk_chars: int = 2400
     history_depth: int = 20
     embedding_batch: int = 8

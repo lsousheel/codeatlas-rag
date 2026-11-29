@@ -172,7 +172,7 @@ The current Blueprint uses **one Free service** and `PUBLIC_ACCESS=true`. To mak
 
 - This is a **shared portfolio demo**, not a multi-user isolated workspace. Visitors share the active index, chat history, and quota; another visitor can replace or clear the index.
 - Render Free uses temporary storage. Restarts, redeploys, and spin-downs can erase indexes, caches, and history. Reimport when prompted.
-- The default limits target small repositories: 400 files, 150 KB per file, 2 MB total text, and 900 chunks. Limits are configurable but raising them increases memory usage.
+- The default limits target small repositories: 400 files, 150 KB per file, 2 MB total text, and 10,000 chunks. Limits are configurable but raising them increases memory usage.
 - Gemini answer generation and optional embedding calls have quotas. Local embedding avoids indexing API quota, but does not remove generation limits.
 - The current public demo has a separate [health-check workflow](https://github.com/lsousheel/codeatlas-health-check) scheduled every ten minutes. It calls only `/healthz`, uses no Gemini quota, and is not an uptime or persistence guarantee. GitHub schedules can be delayed.
 - The heuristic reranker and approximate symbol expansion are not a trained cross-encoder or complete call graph. Citation validation establishes source provenance, not correctness of every interpretation.
